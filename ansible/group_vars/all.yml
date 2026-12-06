@@ -1,0 +1,6 @@
+---
+app_image: "ghcr.io/shapoclack/devops-ci-app"
+app_tag: "7a0a5c86f8530195f86d29713e37c80ed629158b"
+app_container_name: "devops-ci-app"
+app_host_port: 5000
+app_internal_port: 5000

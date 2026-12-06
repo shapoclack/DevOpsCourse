@@ -216,3 +216,36 @@ server {
     error_log /var/log/nginx/devops-site.error.log;
 }
 ```
+
+---
+
+## 9. Опубликованный образ приложения (GHCR)
+
+* **Адрес образа**: `ghcr.io/shapoclack/devops-ci-app`
+* **Выбранный полный SHA коммита**: `7a0a5c86f8530195f86d29713e37c80ed629158b`
+* **Требования к доступу на чтение**: пакет переведён в статус `Public`, поэтому `docker pull` на целевой ВМ выполняется анонимно без токена и пароля реестра.
+
+---
+
+## 10. Ansible
+
+* **Расположение проекта**: каталог `ansible/` в корне репозитория (на управляющем узле WSL размещается вне `/mnt/c`, в `~/devops-course-2026/ansible`).
+* **Управляющий узел**: WSL (`Ubuntu 24.04`, `ansible-core 2.16.3`).
+* **Управляемый узел**: виртуальная машина `devops-vm` (`192.168.56.102`, порт SSH `22`).
+* **Inventory и учётные записи**:
+  * `ansible/inventory/bootstrap.ini` — первичный запуск от имени `student` (с последующим отключением парольной аутентификации SSH).
+  * `ansible/inventory/prod.ini` — регулярные неинтерактивные запуски от имени `devops` по SSH-ключу (`~/.ssh/devops_vm`, `NOPASSWD:ALL`).
+* **Роли и разделение обязанностей**:
+  * `base` — проверка платформы (`Ubuntu >= 24.04 x86_64`), установка базовых пакетов и зависимостей (`python3-debian`, `python3-requests`), подключение официального репозитория Docker, установка `docker-ce` и запуск службы `docker`.
+  * `ssh` — создание пользователя `devops`, установка открытого ключа, настройка `sudoers` (`NOPASSWD:ALL` с `visudo`), hardening SSH (`00-ansible-hardening.conf` с `sshd -t` и handler `Restart SSH`), настройка UFW (`22/tcp`, `80/tcp`, default `deny incoming`).
+  * `nginx` — установка Nginx, шаблон reverse proxy на `127.0.0.1:5000`, отключение сайта `default`, проверка `nginx -t` перед `Reload Nginx`.
+  * `app` — добавление `devops` в группу `docker`, загрузка образа `ghcr.io/shapoclack/devops-ci-app:7a0a5c86f8530195f86d29713e37c80ed629158b`, запуск контейнера `devops-ci-app` с публикацией строго на `127.0.0.1:5000:5000`, ожидание `/health`.
+* **Параметры развёртывания**:
+  * **Образ GHCR**: `ghcr.io/shapoclack/devops-ci-app`
+  * **Полный SHA**: `7a0a5c86f8530195f86d29713e37c80ed629158b`
+  * **Порт контейнера**: `127.0.0.1:5000:5000` (доступ извне только через Nginx на порту `80`)
+  * **Health endpoint**: `http://127.0.0.1:5000/health` (внешне `http://192.168.56.102/health`)
+* **Команды управления**:
+  * **Первичный запуск (bootstrap)**: `ansible-playbook -i inventory/bootstrap.ini site.yml --ask-become-pass` *(или `--ask-pass --ask-become-pass`)*
+  * **Повторный запуск (prod, неинтерактивный)**: `ansible-playbook site.yml`
+  * **Read-only аудит состояния**: `ansible-playbook verify.yml`
